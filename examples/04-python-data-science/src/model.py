@@ -111,7 +111,9 @@ class SklearnModel(ModelWrapper):
     def load(cls, path: Path) -> "SklearnModel":
         with open(path, "rb") as f:
             data = pickle.load(f)
-        wrapper = cls(model=data["model"], model_name=data["metadata"]["model_name"])
+        # Don't wrap in new pipeline if model is already a Pipeline
+        use_scaler = not isinstance(data["model"], Pipeline)
+        wrapper = cls(model=data["model"], model_name=data["metadata"]["model_name"], use_scaler=use_scaler)
         return wrapper
 
     @property

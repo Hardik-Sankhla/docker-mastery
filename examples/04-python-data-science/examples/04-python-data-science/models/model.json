@@ -1,0 +1,6 @@
+{
+  "model_name": "random_forest",
+  "use_scaler": true,
+  "model_type": "sklearn",
+  "sklearn_version": "1.10.0"
+}

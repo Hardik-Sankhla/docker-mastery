@@ -72,8 +72,13 @@ COPY --chown=app:app src/ ./src/
 COPY --chown=app:app scripts/ ./scripts/
 COPY --chown=app:app pyproject.toml ./
 
-# Create models directory
-RUN mkdir -p /app/models && chown -R app:app /app/models
+# Install the package in development mode so imports work (in venv)
+RUN --mount=type=cache,target=/root/.cache/uv \
+    .venv/bin/python -m ensurepip --upgrade && \
+    .venv/bin/python -m pip install -e .
+
+# Create models and data directories
+RUN mkdir -p /app/models /app/data /app/outputs && chown -R app:app /app/models /app/data /app/outputs
 
 # Environment
 ENV PATH="/app/.venv/bin:$PATH"
