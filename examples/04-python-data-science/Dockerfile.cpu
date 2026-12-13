@@ -1,0 +1,94 @@
+# syntax = docker/dockerfile:1.7
+
+# ============================================
+# BASE STAGE: Common setup for all variants
+# ============================================
+FROM python:3.12-slim AS base
+
+# Install system dependencies
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
+    git \
+    curl \
+    ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+# Install uv (fast Python package manager)
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /bin/uv
+
+# Create non-root user
+RUN groupadd -r app && useradd -r -g app -u 1000 app
+
+WORKDIR /app
+
+# Copy dependency manifests first (cache layer)
+COPY pyproject.toml uv.lock* ./
+
+# ============================================
+# DEPENDENCIES STAGE: Install Python packages
+# ============================================
+FROM base AS deps
+
+# Install dependencies with uv cache mount
+# Generate lock file if missing, otherwise use existing
+RUN --mount=type=cache,target=/root/.cache/uv \
+    if [ -f uv.lock ]; then \
+        uv sync --frozen --no-dev; \
+    else \
+        uv lock && uv sync --frozen --no-dev; \
+    fi
+
+# ============================================
+# DEVELOPMENT DEPENDENCIES (for testing/linting)
+# ============================================
+FROM deps AS dev-deps
+
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --frozen --all-extras
+
+# ============================================
+# PRODUCTION RUNNER: CPU Variant
+# ============================================
+FROM python:3.12-slim AS runner-cpu
+
+# Runtime system deps (minimal)
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libgomp1 \
+    && rm -rf /var/lib/apt/lists/*
+
+# Copy uv for potential runtime installs
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /bin/uv
+
+# Create non-root user
+RUN groupadd -r app && useradd -r -g app -u 1000 app
+
+WORKDIR /app
+
+# Copy installed packages from deps stage
+COPY --from=deps --chown=app:app /app/.venv /app/.venv
+
+# Copy application code
+COPY --chown=app:app src/ ./src/
+COPY --chown=app:app scripts/ ./scripts/
+COPY --chown=app:app pyproject.toml ./
+
+# Create models directory
+RUN mkdir -p /app/models && chown -R app:app /app/models
+
+# Environment
+ENV PATH="/app/.venv/bin:$PATH"
+ENV PYTHONUNBUFFERED=1
+ENV PYTHONDONTWRITEBYTECODE=1
+
+# Non-root user
+USER app
+
+# Expose API port
+EXPOSE 8000
+
+# Health check
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+    CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"
+
+# Default command: FastAPI server
+CMD ["python", "-m", "src.serve"]

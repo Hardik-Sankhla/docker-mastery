@@ -1,0 +1,84 @@
+# syntax = docker/dockerfile:1.7
+
+# ============================================
+# JUPYTER VARIANT: Development with JupyterLab
+# ============================================
+FROM python:3.12-slim AS base-jupyter
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
+    git \
+    curl \
+    ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /bin/uv
+
+RUN groupadd -r app && useradd -r -g app -u 1000 app
+
+WORKDIR /app
+
+COPY pyproject.toml uv.lock* ./
+
+# ============================================
+# DEV DEPENDENCIES: All extras including Jupyter
+# ============================================
+FROM base-jupyter AS deps-jupyter
+
+# Generate lock file if missing, otherwise use existing
+RUN --mount=type=cache,target=/root/.cache/uv \
+    if [ -f uv.lock ]; then \
+        uv sync --frozen --all-extras; \
+    else \
+        uv lock && uv sync --frozen --all-extras; \
+    fi
+
+# ============================================
+# JUPYTER RUNNER
+# ============================================
+FROM python:3.12-slim AS runner-jupyter
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libgomp1 \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /bin/uv
+
+RUN groupadd -r app && useradd -r -g app -u 1000 app
+
+WORKDIR /app
+
+# Copy all dev dependencies (including jupyter)
+COPY --from=deps-jupyter --chown=app:app /app/.venv /app/.venv
+
+# Copy all source code
+COPY --chown=app:app src/ ./src/
+COPY --chown=app:app scripts/ ./scripts/
+COPY --chown=app:app notebooks/ ./notebooks/
+COPY --chown=app:app pyproject.toml ./
+COPY --chown=app:app README.md ./
+
+# Data and models directories
+RUN mkdir -p /app/data /app/models /app/outputs && chown -R app:app /app/data /app/models /app/outputs
+
+ENV PATH="/app/.venv/bin:$PATH"
+ENV PYTHONUNBUFFERED=1
+ENV PYTHONDONTWRITEBYTECODE=1
+
+# Jupyter config
+ENV JUPYTER_TOKEN=""
+ENV JUPYTER_PASSWORD=""
+
+USER app
+
+EXPOSE 8888
+
+# Start Jupyter Lab
+CMD ["jupyter", "lab", \
+    "--ip=0.0.0.0", \
+    "--port=8888", \
+    "--no-browser", \
+    "--allow-root", \
+    "--NotebookApp.token=''", \
+    "--NotebookApp.password=''", \
+    "--ServerApp.root_dir=/app"]

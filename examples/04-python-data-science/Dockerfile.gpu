@@ -1,0 +1,95 @@
+# syntax = docker/dockerfile:1.7
+
+# ============================================
+# GPU VARIANT: NVIDIA CUDA 12.4 Runtime
+# ============================================
+FROM nvidia/cuda:12.4-runtime-ubuntu22.04 AS base-gpu
+
+# Install system dependencies
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    python3.12 \
+    python3.12-venv \
+    python3.12-dev \
+    build-essential \
+    git \
+    curl \
+    ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+# Create symlinks for python3.12
+RUN ln -sf /usr/bin/python3.12 /usr/bin/python3 && \
+    ln -sf /usr/bin/python3.12 /usr/bin/python
+
+# Install uv
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /bin/uv
+
+# Create non-root user
+RUN groupadd -r app && useradd -r -g app -u 1000 app
+
+WORKDIR /app
+
+# Copy dependency manifests (GPU variant)
+COPY pyproject.toml.gpu pyproject.toml
+COPY uv.lock* ./
+
+# ============================================
+# GPU DEPENDENCIES: PyTorch/TensorFlow with CUDA
+# ============================================
+FROM base-gpu AS deps-gpu
+
+# Install with CUDA-enabled packages
+# Generate lock file if missing, otherwise use existing
+RUN --mount=type=cache,target=/root/.cache/uv \
+    if [ -f uv.lock ]; then \
+        uv sync --frozen --no-dev --extra gpu; \
+    else \
+        uv lock && uv sync --frozen --no-dev --extra gpu; \
+    fi
+
+# ============================================
+# GPU PRODUCTION RUNNER
+# ============================================
+FROM nvidia/cuda:12.4-runtime-ubuntu22.04 AS runner-gpu
+
+# Runtime deps
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    python3.12 \
+    python3.12-venv \
+    libgomp1 \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN ln -sf /usr/bin/python3.12 /usr/bin/python3 && \
+    ln -sf /usr/bin/python3.12 /usr/bin/python
+
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /bin/uv
+
+RUN groupadd -r app && useradd -r -g app -u 1000 app
+
+WORKDIR /app
+
+# Copy installed packages with CUDA support
+COPY --from=deps-gpu --chown=app:app /app/.venv /app/.venv
+
+# Copy application code
+COPY --chown=app:app src/ ./src/
+COPY --chown=app:app scripts/ ./scripts/
+COPY --chown=app:app pyproject.toml ./
+
+# Models directory
+RUN mkdir -p /app/models && chown -R app:app /app/models
+
+ENV PATH="/app/.venv/bin:$PATH"
+ENV PYTHONUNBUFFERED=1
+ENV PYTHONDONTWRITEBYTECODE=1
+
+# CUDA visibility
+ENV CUDA_VISIBLE_DEVICES=0
+
+USER app
+
+EXPOSE 8000
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+    CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"
+
+CMD ["python", "-m", "src.serve"]

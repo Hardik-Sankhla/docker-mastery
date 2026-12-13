@@ -1,0 +1,139 @@
+[project]
+name = "ds-app"
+version = "0.1.0"
+description = "Production Data Science Container with FastAPI Model Serving"
+readme = "README.md"
+requires-python = ">=3.11,<3.14"
+license = {text = "MIT"}
+authors = [{name = "Docker Mastery", email = "datascientist.hardiksankhla@gmail.com"}]
+keywords = ["data-science", "machine-learning", "fastapi", "docker", "mlops"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+dependencies = [
+    "fastapi>=0.109.0",
+    "uvicorn[standard]>=0.27.0",
+    "pydantic>=2.6.0",
+    "pydantic-settings>=2.2.0",
+    "numpy>=1.26.0",
+    "pandas>=2.2.0",
+    "scikit-learn>=1.4.0",
+    "scipy>=1.12.0",
+    "torch>=2.2.0; sys_platform != 'win32'",
+    "torchvision>=0.17.0; sys_platform != 'win32'",
+    "python-dotenv>=1.0.0",
+    "pyyaml>=6.0",
+    "tqdm>=4.66.0",
+]
+
+[project.optional-dependencies]
+# CPU-only dev dependencies (no GPU packages)
+dev = [
+    "jupyterlab>=4.0.0",
+    "ipykernel>=6.29.0",
+    "nbconvert>=7.16.0",
+    "pytest>=8.0.0",
+    "pytest-cov>=4.1.0",
+    "pytest-asyncio>=0.23.0",
+    "httpx>=0.26.0",
+    "ruff>=0.3.0",
+    "mypy>=1.8.0",
+    "black>=24.0.0",
+    "isort>=5.13.0",
+    "pre-commit>=3.6.0",
+]
+
+# MLflow tracking
+mlflow = ["mlflow>=2.10.0", "psutil>=5.9.0"]
+
+# Monitoring
+monitoring = ["prometheus-client>=0.19.0", "prometheus-fastapi-instrumentator>=0.7.0"]
+
+# All CPU dev dependencies (explicitly listed, NO GPU packages)
+all-dev = [
+    "jupyterlab>=4.0.0", "ipykernel>=6.29.0", "nbconvert>=7.16.0",
+    "pytest>=8.0.0", "pytest-cov>=4.1.0", "pytest-asyncio>=0.23.0",
+    "httpx>=0.26.0", "ruff>=0.3.0", "mypy>=1.8.0", "black>=24.0.0",
+    "isort>=5.13.0", "pre-commit>=3.6.0", "mlflow>=2.10.0",
+    "prometheus-client>=0.19.0", "prometheus-fastapi-instrumentator>=0.7.0",
+]
+
+[tool.uv]
+dev-dependencies = ["pytest>=8.0.0", "ruff>=0.3.0", "mypy>=1.8.0"]
+cache-dir = ".uv_cache"
+
+# Restrict to current environment only (avoid cross-platform resolution issues)
+environments = [
+    "sys_platform == 'linux' and python_version == '3.12'",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+select = ["E", "W", "F", "I", "UP", "B", "C4", "SIM"]
+ignore = ["E501", "B008"]
+per-file-ignores = { "tests/*" = ["S101"] }
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+skip-magic-trailing-comma = true
+
+[tool.mypy]
+python_version = "3.11"
+warn_return_any = true
+warn_unused_configs = true
+disallow_untyped_defs = true
+disallow_incomplete_defs = true
+check_untyped_defs = true
+no_implicit_optional = true
+strict_optional = true
+show_error_codes = true
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+python_classes = ["Test*"]
+python_functions = ["test_*"]
+addopts = "-v --strict-markers --strict-config"
+
+[tool.coverage.run]
+source = ["src"]
+omit = ["tests/*", "scripts/*"]
+
+[tool.coverage.report]
+exclude_lines = [
+    "pragma: no cover", "def __repr__", "raise AssertionError",
+    "raise NotImplementedError", "if __name__ == .__main__.::",
+]
+
+[tool.isort]
+profile = "black"
+line_length = 100
+multi_line_output = 3
+include_trailing_comma = true
+force_grid_wrap = 0
+use_parentheses = true
+ensure_newline_before_comments = true
+
+[tool.black]
+line-length = 100
+target-version = ["py311"]
+include = '\.pyi?$'
+extend-exclude = '''
+/(
+  \.eggs | \.git | \.hg | \.mypy_cache | \.tox | \.venv
+  | _build | buck-out | build | dist
+)/
+'''
+
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
