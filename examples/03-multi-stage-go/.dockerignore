@@ -1,0 +1,11 @@
+vendor
+bin
+*.exe
+*.test
+*.out
+.git
+.gitignore
+.env
+Dockerfile
+.dockerignore
+README.md

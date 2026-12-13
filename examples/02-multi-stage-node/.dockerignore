@@ -1,0 +1,17 @@
+node_modules
+dist
+.git
+.gitignore
+.env
+.env.*
+*.log
+npm-debug.log*
+.nyc_output
+coverage
+.vscode
+.idea
+*.swp
+*.swo
+Dockerfile
+.dockerignore
+README.md
